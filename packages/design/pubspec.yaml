@@ -1,0 +1,5 @@
+name: botanical_paper
+description: Shared Sprig colour tokens.
+publish_to: none
+environment:
+  sdk: ^3.11.1

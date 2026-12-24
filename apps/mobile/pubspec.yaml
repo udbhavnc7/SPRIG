@@ -1,0 +1,33 @@
+name: sprig
+description: An offline engineering lesson on forecast timing.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.11.1
+dependencies:
+  flutter:
+    sdk: flutter
+  data: 0.15.2
+  bike_fixture:
+    path: ../../lessons/bike
+  botanical_paper:
+    path: ../../packages/design
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 6.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: fraunces
+      fonts:
+        - asset: assets/fonts/fraunces/fraunces.ttf
+    - family: manrope
+      fonts:
+        - asset: assets/fonts/manrope/manrope.ttf
+    - family: inter
+      fonts:
+        - asset: assets/fonts/inter/inter.ttf
+    - family: jetbrainsmono
+      fonts:
+        - asset: assets/fonts/jetbrainsmono/jetbrainsmono.ttf

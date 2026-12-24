@@ -1,0 +1,8 @@
+name: bike_fixture
+description: Bundled Sprig teaching observations.
+publish_to: none
+environment:
+  sdk: ^3.11.1
+flutter:
+  assets:
+    - observations.csv
