@@ -18,6 +18,11 @@ dev_dependencies:
   flutter_lints: 6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/fraunces/OFL.txt
+    - assets/fonts/manrope/OFL.txt
+    - assets/fonts/inter/OFL.txt
+    - assets/fonts/jetbrainsmono/OFL.txt
   fonts:
     - family: fraunces
       fonts:
