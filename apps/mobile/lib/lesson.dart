@@ -264,8 +264,10 @@ class _LessonState extends State<Lesson> {
 
   Widget opening() => stack([
     const Caption('Lesson moment 12:34   /   Preview'),
-    const Text(
-      'A bike station needs a forecast before the hour begins. The instructor’s model uses the final rider counts. Rewind the data clock to inspect its inputs.',
+    Text(
+      'The instructor’s model predicts hourly rentals with a mean absolute error of '
+      '${baseline.mae.toStringAsFixed(2)} rentals/hour. Rewind the data clock to see '
+      'which inputs it could have known when the forecast was due.',
     ),
     action('Try the forecast', () => go(_Step.inspect)),
     const Caption('Synthetic data · Runs on this device · Unverified'),
