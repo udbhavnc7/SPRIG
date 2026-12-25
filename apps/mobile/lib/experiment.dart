@@ -43,6 +43,30 @@ class Fit {
   Fit._(this.inputs, this.estimates);
   final Inputs inputs;
   final List<Estimate> estimates;
+  Map<String, dynamic> toJson() => {
+    'casual': inputs.casual,
+    'registered': inputs.registered,
+    'estimates': [
+      for (final e in estimates)
+        {
+          'day': e.row.day,
+          'weekend': e.row.weekend,
+          'casual': e.row.casual,
+          'registered': e.row.registered,
+          'prediction': e.value,
+        },
+    ],
+  };
+  factory Fit.fromJson(Map<String, dynamic> data) => Fit._(
+    (casual: data['casual'], registered: data['registered']),
+    List.unmodifiable([
+      for (final r in data['estimates'])
+        Estimate(
+          Observation(r['day'], r['weekend'], r['casual'], r['registered']),
+          r['prediction'],
+        ),
+    ]),
+  );
   double get mae =>
       estimates.fold<double>(0, (sum, e) => sum + e.error) / estimates.length;
 
