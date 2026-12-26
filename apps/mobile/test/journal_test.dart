@@ -58,4 +58,118 @@ void main() {
       await db.close();
     },
   );
+  test(
+    'a failed transaction keeps queued edits and retries in order',
+    () async {
+      final db = JournalDb(NativeDatabase.memory());
+      addTearDown(db.close);
+      var fail = true;
+      final book = Journal(
+        persist: (write) async {
+          if (fail) throw StateError('Disk temporarily unavailable');
+          await db.save(write);
+        },
+      );
+      book.guess('Rise');
+      book.writeReason('Save every character');
+      book.keepPrediction();
+      book.edit(calendarOnly);
+      await book.flush();
+      expect(book.saveError, isNotNull);
+      expect(book.saving, isTrue);
+      expect(await db.customSelect('SELECT * FROM draft').get(), isEmpty);
+      fail = false;
+      await book.flush();
+      final restored = await db.openBook();
+      expect(restored.head, book.head);
+      expect(restored.reason, 'Save every character');
+      expect(restored.inputs, calendarOnly);
+      expect(book.saving, isFalse);
+      expect(book.saveError, isNull);
+    },
+  );
+
+  test('lost acknowledgement retries without a duplicate revision', () async {
+    final db = JournalDb(NativeDatabase.memory());
+    addTearDown(db.close);
+    var loseReply = true;
+    final book = Journal(
+      persist: (write) async {
+        await db.save(write);
+        if (loseReply) {
+          loseReply = false;
+          throw StateError('Lost acknowledgement');
+        }
+      },
+    );
+    book.keepPrediction(skip: true);
+    await book.flush();
+    expect(book.saveError, isNotNull);
+    await book.flush();
+    expect(book.saveError, isNull);
+    expect((await db.openBook()).history.length, 1);
+  });
+
+  test(
+    'immutable rows reject replacement and competing saves roll back',
+    () async {
+      final db = JournalDb(NativeDatabase.memory());
+      addTearDown(db.close);
+      final book = await db.openBook();
+      book.keepPrediction(skip: true);
+      await book.flush();
+      final stale = await db.openBook();
+      book.edit(calendarOnly);
+      await book.flush();
+      stale.edit((casual: true, registered: false));
+      await stale.flush();
+      expect(stale.saveError, isNotNull);
+      expect((await db.openBook()).inputs, calendarOnly);
+      expect((await db.openBook()).history.length, 2);
+      await expectLater(
+        db.customStatement("UPDATE revision SET body='{}'"),
+        throwsA(anything),
+      );
+      await expectLater(
+        db.customStatement('DELETE FROM revision'),
+        throwsA(anything),
+      );
+      expect((await db.openBook()).history.length, 2);
+    },
+  );
+
+  test(
+    'unsubmitted prediction text survives reopening before a fork',
+    () async {
+      final db = JournalDb(NativeDatabase.memory());
+      addTearDown(db.close);
+      final book = await db.openBook();
+      book.navigate(LessonStep.predict);
+      book.guess('Stay similar');
+      for (final text in ['a', 'ab', 'abc', 'ಕನ್ನಡ 🌱']) {
+        book.writeReason(text);
+      }
+      await book.flush();
+      final restored = await db.openBook();
+      expect(restored.head, isNull);
+      expect(restored.step, LessonStep.predict);
+      expect(restored.prediction, 'Stay similar');
+      expect(restored.reason, 'ಕನ್ನಡ 🌱');
+    },
+  );
+  test('interrupted draft update rolls back the revision insert', () async {
+    final db = JournalDb(NativeDatabase.memory());
+    addTearDown(db.close);
+    final book = await db.openBook();
+    await db.customStatement(
+      "CREATE TRIGGER fail_save BEFORE INSERT ON draft BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    book.keepPrediction(skip: true);
+    await book.flush();
+    expect(book.saveError, isNotNull);
+    expect(await db.customSelect('SELECT * FROM revision').get(), isEmpty);
+    await db.customStatement('DROP TRIGGER fail_save');
+    await book.flush();
+    expect((await db.openBook()).head, 1);
+  });
 }

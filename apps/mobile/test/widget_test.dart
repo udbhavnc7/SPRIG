@@ -198,4 +198,27 @@ void main() {
     expect(find.textContaining('rose by 5.86'), findsOneWidget);
     expect(find.textContaining('counts: Rise.'), findsOneWidget);
   });
+  testWidgets('evidence and history remain usable at 200% text', (t) async {
+    await open(t, 360, scale: 2, reduce: true);
+    await tap(t, find.text('Try the forecast'));
+    await tap(t, find.text('Make a prediction'));
+    await tap(t, find.text('Rise'));
+    await tap(t, find.text('Keep prediction'));
+    await tap(t, find.text('Remove both late inputs'));
+    await tap(t, find.text('Run variation locally'));
+    await tap(t, find.text('Local evidence summary'));
+    final rationale = find.byKey(const ValueKey('reason-2'));
+    await t.ensureVisible(rationale);
+    await t.enterText(rationale, 'Only calendar data is available.');
+    await t.pumpAndSettle();
+    await tap(t, find.byTooltip('Branch history'));
+    await tap(t, find.text('Revision 1 · Weekend + casual + registered'));
+    expect(find.text('Open saved comparison'), findsNothing);
+    await tap(t, find.byTooltip('Branch history'));
+    await tap(t, find.text('Revision 2 · Weekend'));
+    await tap(t, find.text('Local evidence summary'));
+    expect(find.text('Only calendar data is available.'), findsOneWidget);
+    await capture(t, 'm2-evidence-large-text');
+    expect(t.takeException(), isNull);
+  });
 }
