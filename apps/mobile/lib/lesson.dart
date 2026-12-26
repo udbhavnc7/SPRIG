@@ -231,7 +231,7 @@ class _LessonState extends State<Lesson> {
                             LessonStep.predict => 'Which way will error move?',
                             LessonStep.configure => 'Choose your inputs.',
                             LessonStep.compare => 'Compare the same hour.',
-                            LessonStep.evidence => 'Your forecast evidence.',
+                            LessonStep.evidence => 'Your forecast evidence',
                           }),
                           if (step == LessonStep.opening ||
                               step == LessonStep.inspect)
