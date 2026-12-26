@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sprig/experiment.dart';
 import 'package:sprig/main.dart';
+import 'package:sprig/journal.dart';
 import 'package:sprig/dock.dart';
 
 void main() {
@@ -44,7 +45,7 @@ void main() {
     await t.pumpWidget(
       RepaintBoundary(
         key: const Key('capture'),
-        child: Sprig(rows: rows, mode: mode),
+        child: Sprig(rows: rows, mode: mode, book: Journal()),
       ),
     );
     await t.pumpAndSettle();

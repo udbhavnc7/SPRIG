@@ -3,49 +3,50 @@ import 'dock.dart';
 import 'experiment.dart';
 import 'paper.dart';
 
-enum _Step { opening, inspect, predict, configure, compare }
+import 'journal.dart';
 
 class Lesson extends StatefulWidget {
-  const Lesson({required this.rows, super.key});
+  const Lesson({required this.rows, required this.book, super.key});
   final List<Observation> rows;
+  final Journal book;
   @override
   State<Lesson> createState() => _LessonState();
 }
 
 class _LessonState extends State<Lesson> {
-  _Step step = _Step.opening;
-  int minute = 60;
-  int sample = 0;
-  String? prediction;
-  final reason = TextEditingController();
-  Inputs inputs = original;
-  final history = <Inputs>[];
+  Journal get book => widget.book;
+  LessonStep get step => book.step;
+  Inputs get inputs => book.inputs;
+  int get minute => book.minute;
+  int get sample => book.sample;
+  String? get prediction => book.prediction;
   late final baseline = Fit.calculate(widget.rows, original);
-  Fit? variation;
+  late LessonStep lastStep = step;
   final scroll = ScrollController();
+  @override
+  void initState() {
+    super.initState();
+    book.addListener(refresh);
+  }
+
+  void refresh() {
+    if (lastStep != step) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      if (scroll.hasClients) scroll.jumpTo(0);
+      lastStep = step;
+    }
+    setState(() {});
+  }
 
   @override
   void dispose() {
-    reason.dispose();
+    book.removeListener(refresh);
     scroll.dispose();
     super.dispose();
   }
 
-  void go(_Step next) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => step = next);
-    if (scroll.hasClients) scroll.jumpTo(0);
-  }
-
-  void previous() => go(_Step.values[step.index - 1]);
-  void edit(Inputs next) {
-    if (inputs == next) return;
-    setState(() {
-      history.add(inputs);
-      inputs = next;
-    });
-  }
-
+  void go(LessonStep next) => book.navigate(next);
+  void previous() => go(LessonStep.values[step.index - 1]);
   void sheet(String title, List<Widget> content) {
     showModalBottomSheet<void>(
       context: context,
@@ -142,19 +143,20 @@ class _LessonState extends State<Lesson> {
     ),
   );
   String get chapter => switch (step) {
-    _Step.opening => 'Bike demand',
-    _Step.inspect => 'Feature timing',
-    _Step.predict => 'Prediction',
-    _Step.configure => 'Variation',
-    _Step.compare => 'Comparison',
+    LessonStep.opening => 'Bike demand',
+    LessonStep.inspect => 'Feature timing',
+    LessonStep.predict => 'Prediction',
+    LessonStep.configure => 'Variation',
+    LessonStep.compare => 'Comparison',
+    LessonStep.evidence => 'Evidence',
   };
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return PopScope(
-      canPop: step == _Step.opening,
+      canPop: step == LessonStep.opening,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && step != _Step.opening) previous();
+        if (!popped && step != LessonStep.opening) previous();
       },
       child: Scaffold(
         body: SafeArea(
@@ -170,7 +172,7 @@ class _LessonState extends State<Lesson> {
                     ),
                     child: Row(
                       children: [
-                        if (step != _Step.opening)
+                        if (step != LessonStep.opening)
                           IconButton(
                             onPressed: previous,
                             tooltip: 'Previous step',
@@ -186,6 +188,13 @@ class _LessonState extends State<Lesson> {
                           ),
                         ),
                         const Spacer(),
+                        if (book.head != null)
+                          IconButton(
+                            onPressed: showHistory,
+                            tooltip: 'Branch history',
+                            icon: const Icon(Icons.history),
+                          ),
+
                         IconButton(
                           onPressed: method,
                           tooltip: 'Calculation & source',
@@ -195,6 +204,18 @@ class _LessonState extends State<Lesson> {
                     ),
                   ),
                   const Divider(),
+                  if (book.saveError != null)
+                    MaterialBanner(
+                      content: const Text(
+                        'Changes could not be saved on this device.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: book.flush,
+                          child: const Text('Retry save'),
+                        ),
+                      ],
+                    ),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, box) {
@@ -204,25 +225,30 @@ class _LessonState extends State<Lesson> {
                         final intro = stack([
                           Caption('Machine learning   /   $chapter'),
                           heading(switch (step) {
-                            _Step.opening => 'Can you predict the next hour?',
-                            _Step.inspect => 'What can you know at 09:00?',
-                            _Step.predict => 'Which way will error move?',
-                            _Step.configure => 'Choose your inputs.',
-                            _Step.compare => 'Compare the same hour.',
+                            LessonStep.opening =>
+                              'Can you predict the next hour?',
+                            LessonStep.inspect => 'What can you know at 09:00?',
+                            LessonStep.predict => 'Which way will error move?',
+                            LessonStep.configure => 'Choose your inputs.',
+                            LessonStep.compare => 'Compare the same hour.',
+                            LessonStep.evidence => 'Your forecast evidence.',
                           }),
-                          if (step == _Step.opening || step == _Step.inspect)
+                          if (step == LessonStep.opening ||
+                              step == LessonStep.inspect)
                             DockFigure(minute),
-                          if (step == _Step.opening || step == _Step.inspect)
+                          if (step == LessonStep.opening ||
+                              step == LessonStep.inspect)
                             const Caption(
                               'Forecast due at 09:00 · Rentals from 09:00 to 10:00',
                             ),
                         ]);
                         final task = switch (step) {
-                          _Step.opening => opening(),
-                          _Step.inspect => clock(),
-                          _Step.predict => predict(),
-                          _Step.configure => configure(),
-                          _Step.compare => compare(),
+                          LessonStep.opening => opening(),
+                          LessonStep.inspect => clock(),
+                          LessonStep.predict => predict(),
+                          LessonStep.configure => configure(),
+                          LessonStep.compare => compare(),
+                          LessonStep.evidence => evidence(),
                         };
                         return SingleChildScrollView(
                           controller: scroll,
@@ -269,7 +295,7 @@ class _LessonState extends State<Lesson> {
       '${baseline.mae.toStringAsFixed(2)} rentals/hour. Rewind the data clock to see '
       'which inputs it could have known when the forecast was due.',
     ),
-    action('Try the forecast', () => go(_Step.inspect)),
+    action('Try the forecast', () => go(LessonStep.inspect)),
     const Caption('Synthetic data · Runs on this device · Unverified'),
   ]);
   Widget clock() {
@@ -284,7 +310,7 @@ class _LessonState extends State<Lesson> {
         children: [
           IconButton(
             tooltip: 'One minute earlier',
-            onPressed: minute > 0 ? () => setState(() => minute--) : null,
+            onPressed: minute > 0 ? () => book.setClock(minute - 1) : null,
             icon: const Icon(Icons.remove),
           ),
           Expanded(
@@ -297,13 +323,13 @@ class _LessonState extends State<Lesson> {
                 divisions: 60,
                 label: clockLabel(minute),
                 semanticFormatterCallback: (v) => clockLabel(v.round()),
-                onChanged: (v) => setState(() => minute = v.round()),
+                onChanged: (v) => book.setClock(v.round()),
               ),
             ),
           ),
           IconButton(
             tooltip: 'One minute later',
-            onPressed: minute < 60 ? () => setState(() => minute++) : null,
+            onPressed: minute < 60 ? () => book.setClock(minute + 1) : null,
             icon: const Icon(Icons.add),
           ),
         ],
@@ -312,11 +338,11 @@ class _LessonState extends State<Lesson> {
         alignment: WrapAlignment.spaceBetween,
         children: [
           TextButton(
-            onPressed: () => setState(() => minute = 0),
+            onPressed: () => book.setClock(0),
             child: const Text('09:00 · Due'),
           ),
           TextButton(
-            onPressed: () => setState(() => minute = 60),
+            onPressed: () => book.setClock(60),
             child: const Text('10:00 · End'),
           ),
         ],
@@ -339,7 +365,7 @@ class _LessonState extends State<Lesson> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => inspect(name),
         ),
-      action('Make a prediction', () => go(_Step.predict)),
+      action('Make a prediction', () => go(LessonStep.predict)),
     ], gap: 8);
   }
 
@@ -356,7 +382,7 @@ class _LessonState extends State<Lesson> {
               ? Theme.of(context).colorScheme.primaryContainer
               : null,
         ),
-        onPressed: () => setState(() => prediction = choice),
+        onPressed: () => book.guess(choice),
         icon: Icon(
           prediction == choice
               ? Icons.radio_button_checked
@@ -364,8 +390,9 @@ class _LessonState extends State<Lesson> {
         ),
         label: Semantics(selected: prediction == choice, child: Text(choice)),
       ),
-    TextField(
-      controller: reason,
+    TextFormField(
+      initialValue: book.reason,
+      onChanged: book.writeReason,
       minLines: 1,
       maxLines: 4,
       decoration: const InputDecoration(
@@ -373,23 +400,17 @@ class _LessonState extends State<Lesson> {
         border: OutlineInputBorder(),
       ),
     ),
-    action(
-      'Keep prediction',
-      prediction == null ? null : () => go(_Step.configure),
-    ),
+    action('Keep prediction', prediction == null ? null : book.keepPrediction),
+    if (prediction != null || book.reason.isNotEmpty) savedStatus(),
     TextButton(
-      onPressed: () {
-        setState(() {
-          prediction = null;
-          reason.clear();
-        });
-        go(_Step.configure);
-      },
+      onPressed: () => book.keepPrediction(skip: true),
       child: const Text('Skip prediction'),
     ),
   ]);
   Widget configure() => stack([
-    const Caption('Private variation · On this device'),
+    Caption(
+      'Private branch ${book.branch.substring(0, 8)} · Revision ${book.head}',
+    ),
     const Text(
       'Weekend stays in the model. Choose whether to include each count recorded at 10:00.',
     ),
@@ -402,7 +423,7 @@ class _LessonState extends State<Lesson> {
         title: Text(name),
         subtitle: const Text('Available at 10:00'),
         value: on,
-        onChanged: (v) => edit(
+        onChanged: (v) => book.edit(
           name == 'Casual'
               ? (casual: v, registered: inputs.registered)
               : (casual: inputs.casual, registered: v),
@@ -411,13 +432,13 @@ class _LessonState extends State<Lesson> {
     Wrap(
       children: [
         TextButton(
-          onPressed: inputs != calendarOnly ? () => edit(calendarOnly) : null,
+          onPressed: inputs != calendarOnly
+              ? () => book.edit(calendarOnly)
+              : null,
           child: const Text('Remove both late inputs'),
         ),
         TextButton(
-          onPressed: history.isEmpty
-              ? null
-              : () => setState(() => inputs = history.removeLast()),
+          onPressed: book.current?.parent == null ? null : book.undo,
           child: const Text('Undo'),
         ),
       ],
@@ -433,18 +454,29 @@ class _LessonState extends State<Lesson> {
     const Caption(
       'Fixed split · 56 training / 14 evaluation\nModel · Linear regression with intercept',
     ),
-    action('Run variation locally', () {
-      variation = Fit.calculate(widget.rows, inputs);
-      go(_Step.compare);
-    }),
+    if (book.result == null &&
+        book.history.any((r) => book.resultFor(r.id) != null))
+      const Caption(
+        'Inputs or prediction changed since the saved run. Earlier results are in branch history.',
+      ),
+    savedStatus(),
+    action(
+      book.result == null ? 'Run variation locally' : 'Open saved comparison',
+      () => book.run(widget.rows),
+    ),
   ]);
   Widget compare() {
-    final result = variation!;
+    final saved = book.result!;
+    final result = saved.variation;
+    final baseline = saved.original;
     final a = baseline.estimates[sample], b = result.estimates[sample];
     final change = result.mae - baseline.mae;
     String fmt(double n) => n.toStringAsFixed(2);
     return stack([
       const Caption('Local calculation · Synthetic · Unverified'),
+      Caption(
+        'Private branch ${book.branch.substring(0, 8)} · Revision ${book.head}',
+      ),
       Text(
         change.abs() < 1e-9
             ? 'Both fits have the same mean absolute error.'
@@ -471,7 +503,7 @@ class _LessonState extends State<Lesson> {
         children: [
           IconButton(
             tooltip: 'Previous observation',
-            onPressed: sample > 0 ? () => setState(() => sample--) : null,
+            onPressed: sample > 0 ? () => book.selectSample(sample - 1) : null,
             icon: const Icon(Icons.chevron_left),
           ),
           Expanded(
@@ -484,14 +516,14 @@ class _LessonState extends State<Lesson> {
                 value: sample.toDouble(),
                 semanticFormatterCallback: (v) =>
                     result.estimates[v.round()].row.dateLabel,
-                onChanged: (v) => setState(() => sample = v.round()),
+                onChanged: (v) => book.selectSample(v.round()),
               ),
             ),
           ),
           IconButton(
             tooltip: 'Next observation',
             onPressed: sample + 1 < result.estimates.length
-                ? () => setState(() => sample++)
+                ? () => book.selectSample(sample + 1)
                 : null,
             icon: const Icon(Icons.chevron_right),
           ),
@@ -509,11 +541,113 @@ class _LessonState extends State<Lesson> {
             ? 'Prediction skipped.'
             : 'Your prediction for removing both counts: $prediction.',
       ),
-      if (reason.text.trim().isNotEmpty) Text(reason.text),
+      if (book.reason.trim().isNotEmpty) Text(book.reason),
       const Caption(
         'These 14 synthetic hours share one evaluation split. Real station performance requires separate evidence.',
       ),
-      action('Adjust inputs', () => go(_Step.configure)),
+      action('Local evidence summary', () => go(LessonStep.evidence)),
+      TextButton(
+        onPressed: () => go(LessonStep.configure),
+        child: const Text('Adjust inputs'),
+      ),
     ], gap: 10);
+  }
+
+  Widget savedStatus() => Caption(
+    book.saveError != null
+        ? 'Awaiting save'
+        : book.saving
+        ? 'Saving…'
+        : 'Draft saved on this device.',
+  );
+  void showHistory() {
+    final revisions = book.history.toList().reversed;
+    sheet('Branch history', [
+      Caption(
+        'Private branch ${book.branch.substring(0, 8)} · Instructor checkpoint 12:34',
+      ),
+      for (final r in revisions)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Revision ${r.id} · ${inputLabel(r.inputs)}'),
+          subtitle: Text(
+            [
+              r.parent == null
+                  ? 'From instructor checkpoint'
+                  : 'From revision ${r.parent}',
+              r.prediction ?? 'Prediction skipped',
+              if (book.resultFor(r.id) case final run?)
+                '${run.variation.mae.toStringAsFixed(2)} rentals/hour',
+            ].join(' · '),
+          ),
+          trailing: Icon(r.id == book.head ? Icons.check : Icons.chevron_right),
+          onTap: () {
+            Navigator.pop(context);
+            book.reopen(r.id);
+          },
+        ),
+    ]);
+  }
+
+  String inputLabel(Inputs selection) => [
+    'Weekend',
+    if (selection.casual) 'casual',
+    if (selection.registered) 'registered',
+  ].join(' + ');
+  Widget evidence() {
+    final run = book.result!;
+    final rev = book.current!;
+    return stack([
+      Caption(
+        'Private branch ${book.branch.substring(0, 8)} · Revision ${rev.id}',
+      ),
+      Text(
+        inputLabel(rev.inputs),
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      Text(
+        'Original MAE ${run.original.mae.toStringAsFixed(2)} → variation MAE ${run.variation.mae.toStringAsFixed(2)} rentals/hour. Both fits use the same 14 evaluation days.',
+      ),
+      Text(
+        rev.prediction == null
+            ? 'Prediction skipped.'
+            : 'Prediction before fitting · ${rev.prediction}',
+      ),
+      if (rev.reason.isNotEmpty) Text(rev.reason),
+      const Divider(),
+      TextFormField(
+        key: ValueKey('reason-${rev.id}'),
+        initialValue: book.explanation,
+        onChanged: book.writeExplanation,
+        minLines: 2,
+        maxLines: 6,
+        decoration: const InputDecoration(
+          labelText: 'I would deploy this version because…',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      TextFormField(
+        key: ValueKey('limits-${rev.id}'),
+        initialValue: book.limitations,
+        onChanged: book.writeLimits,
+        minLines: 1,
+        maxLines: 6,
+        decoration: const InputDecoration(
+          labelText: 'Limitations',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      savedStatus(),
+      Caption(
+        'Synthetic bike fixture v1 · 56 training days · Linear regression with intercept · Local run ${run.createdAt}',
+      ),
+      const Text(
+        'This fixture has no final holdout. An independent rerun has not been performed.',
+      ),
+      TextButton(
+        onPressed: () => go(LessonStep.compare),
+        child: const Text('Back to comparison'),
+      ),
+    ]);
   }
 }

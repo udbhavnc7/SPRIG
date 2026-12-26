@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import 'experiment.dart';
 
-enum LessonStep { opening, inspect, predict, configure, compare }
+enum LessonStep { opening, inspect, predict, configure, compare, evidence }
 
 const checkpoint = 'bike-demand/local-v1/forecast-12m34s';
 typedef Json = Map<String, dynamic>;
@@ -36,8 +36,9 @@ class Revision {
     'checkpoint': checkpoint,
   };
   factory Revision.read(Json data) {
-    if (data['checkpoint'] != checkpoint)
+    if (data['checkpoint'] != checkpoint) {
       throw const FormatException('Unknown checkpoint');
+    }
     return Revision(
       data['id'],
       data['parent'],
@@ -128,7 +129,8 @@ class Journal extends ChangeNotifier {
     _explanations.addAll(Map<String, String>.from(session['explanations']));
     _limits.addAll(Map<String, String>.from(session['limitations']));
     if (head != null && current == null ||
-        step == LessonStep.compare && result == null) {
+        (step == LessonStep.compare || step == LessonStep.evidence) &&
+            result == null) {
       throw const FormatException('Incomplete experiment');
     }
   }
